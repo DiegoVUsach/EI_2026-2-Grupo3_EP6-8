@@ -333,6 +333,12 @@ En lugar de la prueba paramétrica, corresponde utilizar la **Prueba de suma de 
 * **$H_0$:** No hay diferencias en la distribución de los tiempos de ejecución entre las versiones A y B del algoritmo.
 * **$H_a$:** Existen diferencias sistemáticas en los tiempos de ejecución entre las versiones A y B del algoritmo.
 
+```{r}
+p3_Rangos_MW <- wilcox.test(tiempo ~ algoritmo, data = datos_p3, alternative = "two.sided")
+p3_Rangos_MW
+```
+Con p = 0.05677, que es mayor que alpha = 0,05, no se rechaza la hipótesis nula. No hay evidencia suficiente para afirmar que los tiempos de ejecución de las versiones A y B difieren en instancias con 60 o más no dos.
+Debido a que el p-value esta al limite de implicar un rechazo a H0, esto causa de que se reste poder a esta, como observación solamente.
 
 ---
 
@@ -416,7 +422,7 @@ ggplot(datos_p4_wide, aes(x = diferencia)) +
 
 ### Conclusión sobre las condiciones
 
-La prueba de normalidad de Shapiro-Wilk aplicada a las diferencias pareadas ($d = \text{mejor.A} - \text{mejor.B}$) entrega un estadístico $W = 0.7914$ con un valor $p = 0.000164$. Dado que $p$ es sustancialmente menor a $\alpha = 0.05$ y el tamaño muestral es de 25 pares ($n < 30$), el supuesto de normalidad de las diferencias se rechaza categóricamente. En consecuencia, la prueba $t$ pareada no resulta aplicable y **no se aplica la prueba paramétrica**.
+La prueba de normalidad de Shapiro-Wilk aplicada a las diferencias pareadas ($d = \text{mejor.A} - \text{mejor.B}$) entrega un estadístico $W = 0.7937$ con un valor $p = 0.000164 < 0.001$. Dado que $p$ es sustancialmente menor a $\alpha = 0.05$ y el tamaño muestral es de 25 pares ($n < 30$), el supuesto de normalidad de las diferencias se rechaza categóricamente. En consecuencia, la prueba $t$ pareada no resulta aplicable y **no se aplica la prueba paramétrica**.
 
 ### Prueba basada en rangos alternativa
 
@@ -429,8 +435,10 @@ Al tratarse de dos muestras dependientes que no satisfacen el supuesto de normal
 
 ### Aplicación de la prueba 
 ```{r p4-aplicacion}
-print(wilcox_test(datos_p4_tidy, mejor ~ algoritmo, paired = TRUE,
-                  alternative = "two.sided", detailed = TRUE, conf.level = 0.95))
+print(wilcox_test(datos_p4_tidy, mejor ~ algoritmo,
+  paired = TRUE,
+  alternative = "two.sided", detailed = TRUE, conf.level = 0.95
+))
 ```
 
 ### Conclusión 
@@ -681,6 +689,6 @@ Dado que se comparan $k = 3$ grupos dependientes (medidas repetidas / bloques co
 
 
 
-Version de R: "R version 4.6.2 (2026-10-29 ucrt)"
+Version de R: "R version 4.6.1 (2026-06-24 ucrt)"
 
 
