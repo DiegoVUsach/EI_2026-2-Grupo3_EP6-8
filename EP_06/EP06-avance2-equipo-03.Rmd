@@ -12,6 +12,7 @@ library(ggplot2)
 library(RVAideMemoire)
 library(rcompanion)
 library(DescTools)
+library(rstatix)
 ```
 
 ### Contexto
@@ -534,6 +535,22 @@ Al tener $k = 3$ muestras independientes y presentarse una vulneración del supu
 * **$H_0$:** La distribución del tiempo de ejecución es la misma para las tres versiones del algoritmo (A, B y C).
 * **$H_a$:** Al menos una de las versiones del algoritmo tiende a presentar tiempos de ejecución sistemáticamente distintos (mayores o menores) que las demás.
 
+### Aplicación de la prueba 
+```{r p5-aplicacion}
+kw5 <- kruskal_test(datos_p5, tiempo ~ algoritmo)
+print(kw5)
+
+# Tamaño del efecto: eta cuadrado de Kruskal-Wallis
+print(kruskal_effsize(datos_p5, tiempo ~ algoritmo))
+
+# La ómnibus es significativa: post hoc con suma de rangos de Wilcoxon por pares.
+# Ajuste de Holm
+print(pairwise_wilcox_test(datos_p5, tiempo ~ algoritmo, paired = FALSE, p.adjust.method = "holm"))
+```
+### Conclusión 
+
+La prueba de Kruskal-Wallis entrega H = 10,1 con 2 grados de libertad y p = 0,0066, menor que 0,05, por lo que se rechaza H0. Con un nivel de significación de 0,05, al menos una de las versiones A, B y C tiende a dar tiempos de ejecución distintos de alguna otra en instancias de 80 o más nodos; el tamaño del efecto es grande (eta cuadrado de Kruskal-Wallis = 0,196). El post hoc con suma de rangos de Wilcoxon y ajuste de Holm muestra que la diferencia está entre B y C (p ajustado = 0,0002): B tiende a tardar más que C. Entre A y B (p ajustado = 0,201) y entre A y C (p ajustado = 0,770) no hay diferencias significativas.
+
 
 ---
 
@@ -644,7 +661,7 @@ ggplot(datos_p6, aes(x = algoritmo, y = mejor, group = factor(instancia))) +
 
 La prueba de normalidad de Shapiro-Wilk revela que ninguna de las tres versiones presenta normalidad ($p_A = 0.00053$, $p_B = 0.00330$, $p_C = 0.00361$, todos muy inferiores a $\alpha = 0.05$). Asimismo, las diferencias pareadas entre los algoritmos A y B ($p = 0.00106$) y entre B y C ($p = 0.00872$) también rechazan la normalidad. Al contar únicamente con $n = 19$ instancias y existir violaciones reiteradas de la normalidad, el ANOVA para medidas repetidas no es aplicable. Por ende, **no se aplica la prueba paramétrica**.
 
-### Prueba basada en rangos alternativa
+### Prueba basada en rangos alternativar
 
 Dado que se comparan $k = 3$ grupos dependientes (medidas repetidas / bloques completos donde cada bloque es una instancia) y no se satisface el supuesto de normalidad, la prueba no paramétrica basada en rangos que corresponde emplear es la **Prueba de Friedman**.
 
@@ -652,3 +669,9 @@ Dado que se comparan $k = 3$ grupos dependientes (medidas repetidas / bloques co
 
 * **$H_0$:** No hay diferencias en la distribución de la calidad de la mejor solución (% del óptimo) entre las versiones A, B y C del algoritmo al resolver las mismas instancias (los rangos medios asignados a cada algoritmo son iguales).
 * **$H_a$:** Al menos una de las versiones del algoritmo tiende a encontrar soluciones de calidad sistemáticamente distinta (mejores o peores) a las otras versiones cuando resuelven las mismas instancias.
+
+
+
+Version de R: "R version 4.6.2 (2026-10-29 ucrt)"
+
+
