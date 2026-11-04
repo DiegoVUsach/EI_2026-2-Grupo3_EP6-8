@@ -968,7 +968,7 @@ ggplot(datos_p4_tidy, aes(x = algoritmo, y = mejor, fill = algoritmo)) +
 <h3>Conclusión sobre las condiciones</h3>
 <p>La prueba de normalidad de Shapiro-Wilk aplicada a las diferencias
 pareadas (<span class="math inline">\(d = \text{mejor.A} -
-\text{mejor.B}\)</span>) entrega un estadístico <span class="math inline">\(W = 0.7937\)</span> con un valor <span class="math inline">\(p = 0.000164 &lt; 0.001\)</span>. Dado que <span class="math inline">\(p\)</span> es sustancialmente menor a <span class="math inline">\(\alpha = 0.05\)</span> y el tamaño muestral es de
+\text{mejor.B}\)</span>) entrega un estadístico <span class="math inline">\(W = 0.7914\)</span> con un valor <span class="math inline">\(p = 0.000164\)</span>. Dado que <span class="math inline">\(p\)</span> es sustancialmente menor a <span class="math inline">\(\alpha = 0.05\)</span> y el tamaño muestral es de
 25 pares (<span class="math inline">\(n &lt; 30\)</span>), el supuesto
 de normalidad de las diferencias se rechaza categóricamente. En
 consecuencia, la prueba <span class="math inline">\(t\)</span> pareada
@@ -995,6 +995,25 @@ distribución de las diferencias entre las mejores soluciones de las
 versiones A y B no está centrada en cero (una de las dos versiones
 tiende a obtener mejores soluciones que la otra).</li>
 </ul>
+</div>
+<div id="aplicación-de-la-prueba" class="section level3">
+<h3>Aplicación de la prueba</h3>
+<pre class="r"><code>print(wilcox_test(datos_p4_tidy, mejor ~ algoritmo, paired = TRUE,
+                  alternative = &quot;two.sided&quot;, detailed = TRUE, conf.level = 0.95))</code></pre>
+<pre><code>## # A tibble: 1 × 12
+##   estimate .y.   group1 group2    n1    n2 statistic        p conf.low conf.high
+## *    &lt;dbl&gt; &lt;chr&gt; &lt;chr&gt;  &lt;chr&gt;  &lt;int&gt; &lt;int&gt;     &lt;dbl&gt;    &lt;dbl&gt;    &lt;dbl&gt;     &lt;dbl&gt;
+## 1     1.86 mejor A      B         25    25       287 0.000376    0.845      3.09
+## # ℹ 2 more variables: method &lt;chr&gt;, alternative &lt;chr&gt;</code></pre>
+</div>
+<div id="conclusión" class="section level3">
+<h3>Conclusión</h3>
+<p>La prueba de rangos con signo de Wilcoxon entrega V = 287 y p &lt;
+0,001 (p = 0,0004), por lo que se rechaza H0 en favor de HA. Con un
+nivel de significación de 0,05, las mejores soluciones de las versiones
+A y B no tienen diferencias simétricas en torno a cero: la versión A
+tiende a encontrar mejores soluciones que la B cuando ambas resuelven
+las mismas instancias de 70 o más nodos.</p>
 <hr />
 </div>
 </div>
@@ -1162,7 +1181,7 @@ ejecución sistemáticamente distintos (mayores o menores) que las
 demás.</li>
 </ul>
 </div>
-<div id="aplicación-de-la-prueba" class="section level3">
+<div id="aplicación-de-la-prueba-1" class="section level3">
 <h3>Aplicación de la prueba</h3>
 <pre class="r"><code>kw5 &lt;- kruskal_test(datos_p5, tiempo ~ algoritmo)
 print(kw5)</code></pre>
@@ -1186,7 +1205,7 @@ print(pairwise_wilcox_test(datos_p5, tiempo ~ algoritmo, paired = FALSE, p.adjus
 ## 2 tiempo A      C         16    15       128 0.770     0.770    ns          
 ## 3 tiempo B      C         13    15       178 0.0000638 0.000191 ***</code></pre>
 </div>
-<div id="conclusión" class="section level3">
+<div id="conclusión-1" class="section level3">
 <h3>Conclusión</h3>
 <p>La prueba de Kruskal-Wallis entrega H = 10,1 con 2 grados de libertad
 y p = 0,0066, menor que 0,05, por lo que se rechaza H0. Con un nivel de
