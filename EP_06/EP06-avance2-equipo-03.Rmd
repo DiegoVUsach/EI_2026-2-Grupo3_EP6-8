@@ -1,0 +1,653 @@
+---
+title: "EP06-avance2-equipo-03"
+output: html_document
+date: "`r Sys.Date()`"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(RVAideMemoire)
+library(rcompanion)
+library(DescTools)
+```
+
+### Contexto
+Hasta ahora hemos inferido sobre medias y proporciones con pruebas que se apoyan en el modelo normal.
+Con las proporciones, cuando sus condiciones no se cumplían, recurrimos a pruebas no paramétricas para frecuencias, como la exacta de Fisher o la de McNemar. 
+Con variables numéricas pasa algo parecido: muchas veces la variable que nos interesa se carga hacia un lado, tiene valores muy extremos o está acotada, y las pruebas para medias dejan de ser confiables.
+
+Para esos casos, la lectura 7 propone dos caminos: transformar los datos para que sí cumplan las condiciones, y aplicar la prueba paramétrica en la nueva escala, o usar una prueba basada en rangos (la de suma de rangos o la de rangos con signo de Wilcoxon, la de Kruskal-Wallis o la de Friedman), que no supone normalidad pero contrasta otras hipótesis. Cuál corresponde depende de los datos y de lo que interesa saber.
+
+
+---
+
+#### Pregunta 1
+Considerando las instancias con 60 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 300, saquen 13 instancias para la versión A, 15 instancias para la versión B y 12 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 13 y media 1.379.668; B, n = 15 y media 1.711.541; C, n = 12 y media 919.543,1 [ms].
+
+### Qué prueba paramétrica correspondería
+
+ANOVA de 1 vía para muestras independientes, dado que se compara una variable numérica cuantitativa continua (tiempo de ejecución) a través de $k = 3$ grupos independientes (versiones A, B y C del algoritmo).
+
+### Condiciones de la prueba paramétrica
+
+* **Independencia:** Las observaciones deben ser independientes entre sí tanto dentro de cada grupo como entre grupos. Esto se satisface porque cada versión se evaluó sobre instancias distintas seleccionadas aleatoriamente sin reemplazo.
+* **Escala:** La variable dependiente (tiempo de ejecución) debe medirse en escala continua de intervalo o de razón (se cumple).
+* **Normalidad:** La variable dependiente debe distribuirse normalmente en cada una de las poblaciones representadas por los grupos.
+* **Homocedasticidad:** La varianza de la variable dependiente debe ser homogénea (igual) entre los tres grupos.
+
+##### Comprobación de condiciones y exploración gráfica
+```{r p1_comprobacion}
+datos <- read.csv("EP06 Datos.csv")
+
+# Filtrar instancias con 60 o más nodos
+datos_p1_filtrados <- datos %>% filter(n.nodos >= 60)
+
+# Muestreo con semilla 300 (40 instancias distintas en total)
+set.seed(300)
+instancias <- sample(datos_p1_filtrados$instancia, 13 + 15 + 12, replace = FALSE)
+
+inst_A <- instancias[1:13]
+inst_B <- instancias[14:28]
+inst_C <- instancias[29:40]
+
+# Construir muestras independientes para cada versión del algoritmo
+muestra_A <- datos_p1_filtrados %>%
+  filter(instancia %in% inst_A) %>%
+  select(instancia, tiempo = tiempo.A) %>%
+  mutate(algoritmo = "A")
+
+muestra_B <- datos_p1_filtrados %>%
+  filter(instancia %in% inst_B) %>%
+  select(instancia, tiempo = tiempo.B) %>%
+  mutate(algoritmo = "B")
+
+muestra_C <- datos_p1_filtrados %>%
+  filter(instancia %in% inst_C) %>%
+  select(instancia, tiempo = tiempo.C) %>%
+  mutate(algoritmo = "C")
+
+# Unir muestras en formato tidy
+datos_p1 <- bind_rows(muestra_A, muestra_B, muestra_C) %>%
+  mutate(algoritmo = as.factor(algoritmo))
+
+# Verificación según valores de control del enunciado
+datos_p1 %>%
+  group_by(algoritmo) %>%
+  summarise(
+    n = n(),
+    media = round(mean(tiempo), 1)
+  )
+
+# Prueba de normalidad con Shapiro-Wilk por algoritmo
+shapiro_A <- shapiro.test(datos_p1$tiempo[datos_p1$algoritmo == "A"])
+shapiro_B <- shapiro.test(datos_p1$tiempo[datos_p1$algoritmo == "B"])
+shapiro_C <- shapiro.test(datos_p1$tiempo[datos_p1$algoritmo == "C"])
+
+# Prueba de homocedasticidad con Levene
+pru_levene <- LeveneTest(tiempo ~ algoritmo, data = datos_p1, center = median)
+
+cat("=== Prueba de normalidad (Shapiro-Wilk) ===\n")
+print(shapiro_A)
+print(shapiro_B)
+print(shapiro_C)
+
+cat("\n=== Prueba de homocedasticidad (Levene) ===\n")
+print(pru_levene)
+
+# Gráficos para visualizar distribuciones
+ggplot(datos_p1, aes(x = algoritmo, y = tiempo, fill = algoritmo)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Distribución del tiempo de ejecución por algoritmo (P1)",
+    x = "Algoritmo", y = "Tiempo de ejecución [ms]"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplot(datos_p1, aes(x = tiempo, fill = algoritmo)) +
+  geom_histogram(bins = 10, color = "white", alpha = 0.8) +
+  facet_wrap(~algoritmo, scales = "free_y") +
+  labs(
+    title = "Histograma del tiempo de ejecución por algoritmo (P1)",
+    x = "Tiempo de ejecución [ms]", y = "Frecuencia"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+### Conclusión sobre las condiciones
+
+Al revisar la condición de normalidad mediante la prueba de Shapiro-Wilk, se observa que para el algoritmo A ($p = 0.0324$) y para el algoritmo C ($p = 0.0281$), los valores $p$ son menores al nivel de significación estándar $\alpha = 0.05$. Por tanto, se rechaza la hipótesis de normalidad para estos grupos. Adicionalmente, los tamaños muestrales son reducidos ($n_A = 13$, $n_B = 15$, $n_C = 12$, todos menores a 30), por lo que no es posible apoyarse en el Teorema del Límite Central. Aunque la homocedasticidad no se rechaza (Levene, $p = 0.655$), el incumplimiento de la normalidad impide el uso confiable de ANOVA. En consecuencia, **no se aplica la prueba paramétrica**.
+
+### Prueba basada en rangos alternativa
+
+En lugar de ANOVA, corresponde utilizar la **Prueba de Kruskal-Wallis**, dado que es el método no paramétrico basado en rangos diseñado para contrastar $k \ge 3$ muestras independientes cuando la condición de normalidad no se cumple.
+
+### Hipótesis de la prueba de rangos
+
+* **$H_0$:** La distribución del tiempo de ejecución es la misma para las tres versiones del algoritmo (A, B y C).
+* **$H_a$:** Al menos una de las versiones del algoritmo tiende a presentar tiempos de ejecución sistemáticamente distintos (mayores o menores) que las demás.
+
+
+---
+
+#### Pregunta 2
+Considerando las instancias con 90 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones B y C del algoritmo? Con la semilla 660, saquen 24 instancias para la versión B y 21 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: B, n = 24 y media 2.595.205; C, n = 21 y media 1.389.397 [ms].
+
+### Qué prueba paramétrica correspondería
+
+Prueba $t$ de Student para dos muestras independientes, dado que se comparan los tiempos de ejecución de $k = 2$ grupos no relacionados (versiones B y C del algoritmo) evaluados sobre instancias distintas.
+
+### Condiciones de la prueba paramétrica
+
+* **Independencia:** Las observaciones de ambos grupos deben ser independientes entre sí y dentro de cada grupo. Se cumple por el muestreo aleatorio sin reemplazo de instancias distintas para B y C.
+* **Escala:** La variable dependiente (tiempo de ejecución) es cuantitativa continua.
+* **Normalidad:** La variable dependiente debe distribuirse normalmente en ambas poblaciones (o contar con muestras grandes).
+* **Homocedasticidad:** Las varianzas de ambas poblaciones deben ser iguales (o usar la corrección de Welch si no lo son).
+
+##### Comprobación de condiciones y exploración gráfica
+```{r p2_comprobacion}
+# Filtrar instancias con 90 o más nodos
+datos_p2_filtrados <- datos %>% filter(n.nodos >= 90)
+
+# Muestreo con semilla 660 (45 instancias distintas en total)
+set.seed(660)
+instancias_p2 <- sample(datos_p2_filtrados$instancia, 24 + 21, replace = FALSE)
+
+inst_B2 <- instancias_p2[1:24]
+inst_C2 <- instancias_p2[25:45]
+
+# Construir muestras independientes para cada versión del algoritmo
+muestra_B2 <- datos_p2_filtrados %>%
+  filter(instancia %in% inst_B2) %>%
+  select(instancia, tiempo = tiempo.B) %>%
+  mutate(algoritmo = "B")
+
+muestra_C2 <- datos_p2_filtrados %>%
+  filter(instancia %in% inst_C2) %>%
+  select(instancia, tiempo = tiempo.C) %>%
+  mutate(algoritmo = "C")
+
+# Unir muestras en formato tidy
+datos_p2 <- bind_rows(muestra_B2, muestra_C2) %>%
+  mutate(algoritmo = as.factor(algoritmo))
+
+# Verificación según valores de control del enunciado
+datos_p2 %>%
+  group_by(algoritmo) %>%
+  summarise(
+    n = n(),
+    media = round(mean(tiempo), 1)
+  )
+
+# Prueba de normalidad con Shapiro-Wilk por algoritmo
+shapiro_B2 <- shapiro.test(datos_p2$tiempo[datos_p2$algoritmo == "B"])
+shapiro_C2 <- shapiro.test(datos_p2$tiempo[datos_p2$algoritmo == "C"])
+
+# Prueba de homocedasticidad con Levene
+pru_levene_p2 <- LeveneTest(tiempo ~ algoritmo, data = datos_p2, center = median)
+
+cat("=== Prueba de normalidad (Shapiro-Wilk) ===\n")
+print(shapiro_B2)
+print(shapiro_C2)
+
+cat("\n=== Prueba de homocedasticidad (Levene) ===\n")
+print(pru_levene_p2)
+
+# Gráficos para visualizar distribuciones
+ggplot(datos_p2, aes(x = algoritmo, y = tiempo, fill = algoritmo)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Distribución del tiempo de ejecución por algoritmo (P2)",
+    x = "Algoritmo", y = "Tiempo de ejecución [ms]"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplot(datos_p2, aes(x = tiempo, fill = algoritmo)) +
+  geom_histogram(bins = 10, color = "white", alpha = 0.8) +
+  facet_wrap(~algoritmo, scales = "free_y") +
+  labs(
+    title = "Histograma del tiempo de ejecución por algoritmo (P2)",
+    x = "Tiempo de ejecución [ms]", y = "Frecuencia"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+### Conclusión sobre las condiciones
+
+La prueba de Shapiro-Wilk para el algoritmo B arroja $p = 0.7618$ (compatible con normalidad), pero para el algoritmo C arroja $p = 0.0091 < 0.05$, rechazándose fuertemente la hipótesis de normalidad. Como ambos tamaños muestrales son inferiores a 30 ($n_B = 24$ y $n_C = 21$) y la distribución del algoritmo C presenta una marcada asimetría visible en el boxplot e histograma, el supuesto de normalidad no se satisface. En consecuencia, **no se aplica la prueba paramétrica**.
+
+### Prueba basada en rangos alternativa
+
+En lugar de la prueba $t$ de Student independiente, corresponde aplicar la **Prueba de suma de rangos de Wilcoxon** (equivalente a la prueba de Mann-Whitney), la cual contrasta la equivalencia de dos distribuciones independientes a partir de sus rangos sin asumir normalidad.
+
+### Hipótesis de la prueba de rangos
+
+* **$H_0$:** No hay diferencias en la distribución de los tiempos de ejecución entre las versiones B y C del algoritmo (la probabilidad de que un tiempo de B supere a uno de C es igual a 0.5).
+* **$H_a$:** Existen diferencias sistemáticas en los tiempos de ejecución entre las versiones B y C del algoritmo (una versión tiende a registrar tiempos mayores que la otra).
+
+
+---
+
+#### Pregunta 3
+Considerando las instancias con 60 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A y B del algoritmo? Con la semilla 781, saquen 15 instancias para la versión A y 14 instancias para la versión B, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 15 y media 1.338.905; B, n = 14 y media 2.063.490 [ms].
+
+### Qué prueba paramétrica correspondería
+
+Prueba $t$ de Student para dos muestras independientes, dado que se compara el tiempo de ejecución entre $k = 2$ grupos independientes (versiones A y B) con asignación aleatoria de instancias no solapadas.
+
+### Condiciones de la prueba paramétrica
+
+* **Independencia:** Cada observación es independiente de las demás, al muestrear instancias distintas aleatoriamente sin reemplazo.
+* **Escala:** El tiempo de ejecución se mide en escala continua de razón.
+* **Normalidad:** La distribución del tiempo de ejecución debe ser normal en ambas poblaciones.
+* **Homocedasticidad:** Ambas poblaciones deben tener varianzas homogéneas.
+
+##### Comprobación de condiciones y exploración gráfica
+```{r p3_comprobacion}
+# Filtrar instancias con 60 o más nodos
+datos_p3_filtrados <- datos %>% filter(n.nodos >= 60)
+
+# Muestreo con semilla 781 (29 instancias distintas en total)
+set.seed(781)
+instancias_p3 <- sample(datos_p3_filtrados$instancia, 15 + 14, replace = FALSE)
+
+inst_A3 <- instancias_p3[1:15]
+inst_B3 <- instancias_p3[16:29]
+
+# Construir muestras independientes para cada versión del algoritmo
+muestra_A3 <- datos_p3_filtrados %>%
+  filter(instancia %in% inst_A3) %>%
+  select(instancia, tiempo = tiempo.A) %>%
+  mutate(algoritmo = "A")
+
+muestra_B3 <- datos_p3_filtrados %>%
+  filter(instancia %in% inst_B3) %>%
+  select(instancia, tiempo = tiempo.B) %>%
+  mutate(algoritmo = "B")
+
+# Unir muestras en formato tidy
+datos_p3 <- bind_rows(muestra_A3, muestra_B3) %>%
+  mutate(algoritmo = as.factor(algoritmo))
+
+# Verificación según valores de control del enunciado
+datos_p3 %>%
+  group_by(algoritmo) %>%
+  summarise(
+    n = n(),
+    media = round(mean(tiempo), 1)
+  )
+
+# Prueba de normalidad con Shapiro-Wilk por algoritmo
+shapiro_A3 <- shapiro.test(datos_p3$tiempo[datos_p3$algoritmo == "A"])
+shapiro_B3 <- shapiro.test(datos_p3$tiempo[datos_p3$algoritmo == "B"])
+
+# Prueba de homocedasticidad con Levene
+pru_levene_p3 <- LeveneTest(tiempo ~ algoritmo, data = datos_p3, center = median)
+
+cat("=== Prueba de normalidad (Shapiro-Wilk) ===\n")
+print(shapiro_A3)
+print(shapiro_B3)
+
+cat("\n=== Prueba de homocedasticidad (Levene) ===\n")
+print(pru_levene_p3)
+
+# Gráficos para visualizar distribuciones
+ggplot(datos_p3, aes(x = algoritmo, y = tiempo, fill = algoritmo)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Distribución del tiempo de ejecución por algoritmo (P3)",
+    x = "Algoritmo", y = "Tiempo de ejecución [ms]"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplot(datos_p3, aes(x = tiempo, fill = algoritmo)) +
+  geom_histogram(bins = 10, color = "white", alpha = 0.8) +
+  facet_wrap(~algoritmo, scales = "free_y") +
+  labs(
+    title = "Histograma del tiempo de ejecución por algoritmo (P3)",
+    x = "Tiempo de ejecución [ms]", y = "Frecuencia"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+### Conclusión sobre las condiciones
+
+La prueba de Shapiro-Wilk para el algoritmo A arroja un valor $p = 0.00077 < 0.001$, lo que evidencia una transgresión severa de la normalidad, confirmada por la evidente asimetría positiva en el histograma. Para el algoritmo B, $p = 0.0640$. Puesto que los tamaños muestrales son pequeños ($n_A = 15$ y $n_B = 14$, ambos menores a 30) y la normalidad no se sostiene en A, la prueba $t$ de Student carece de validez. Por ello, **no se aplica la prueba paramétrica**.
+
+### Prueba basada en rangos alternativa
+
+En lugar de la prueba paramétrica, corresponde utilizar la **Prueba de suma de rangos de Wilcoxon** (prueba de Mann-Whitney) para dos muestras independientes.
+
+### Hipótesis de la prueba de rangos
+
+* **$H_0$:** No hay diferencias en la distribución de los tiempos de ejecución entre las versiones A y B del algoritmo.
+* **$H_a$:** Existen diferencias sistemáticas en los tiempos de ejecución entre las versiones A y B del algoritmo.
+
+
+---
+
+#### Pregunta 4
+Considerando las instancias con 70 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A y B del algoritmo cuando resuelven las mismas instancias? Con la semilla 777, saquen 25 instancias y usen sus resultados con las dos versiones. Si sacaron bien la muestra, deberían obtener: n = 25; A, media 98,119; B, media 95,731 [% del óptimo].
+
+### Qué prueba paramétrica correspondería
+
+Prueba $t$ de Student para muestras pareadas (o dependientes), debido a que se compara una variable cuantitativa continua (calidad de la mejor solución encontrada, medida como porcentaje del óptimo) entre dos versiones del algoritmo (A y B) evaluadas sobre el **mismo conjunto de instancias**.
+
+### Condiciones de la prueba paramétrica
+
+* **Dependencia de las observaciones:** Las observaciones están emparejadas de forma natural, ya que cada instancia es resuelta por ambos algoritmos.
+* **Escala:** La variable de interés (porcentaje del óptimo) es cuantitativa continua.
+* **Normalidad de las diferencias:** La diferencia intra-sujeto ($d_i = \text{mejor.A}_i - \text{mejor.B}_i$) debe provenir de una población con distribución normal.
+* **Independencia entre pares:** Las instancias seleccionadas deben ser independientes entre sí (garantizado por el muestreo aleatorio sin reemplazo).
+
+##### Comprobación de condiciones y exploración gráfica
+```{r p4_comprobacion}
+# Filtrar instancias con 70 o más nodos
+datos_p4_filtrados <- datos %>% filter(n.nodos >= 70)
+
+# Muestreo con semilla 777 (25 instancias)
+set.seed(777)
+instancias_p4 <- sample(datos_p4_filtrados$instancia, 25, replace = FALSE)
+
+# Filtrar las 25 instancias para ambas versiones
+datos_p4_wide <- datos_p4_filtrados %>%
+  filter(instancia %in% instancias_p4)
+
+# Calcular diferencias pareadas
+datos_p4_wide <- datos_p4_wide %>%
+  mutate(diferencia = mejor.A - mejor.B)
+
+# Formato tidy para visualización comparativa
+datos_p4_tidy <- datos_p4_wide %>%
+  select(instancia, A = mejor.A, B = mejor.B) %>%
+  pivot_longer(cols = c(A, B), names_to = "algoritmo", values_to = "mejor")
+
+# Verificación según valores de control del enunciado
+datos_p4_tidy %>%
+  group_by(algoritmo) %>%
+  summarise(
+    n = n(),
+    media = round(mean(mejor), 3)
+  )
+
+# Prueba de normalidad de las diferencias con Shapiro-Wilk
+shapiro_dif_p4 <- shapiro.test(datos_p4_wide$diferencia)
+
+cat("=== Prueba de normalidad de las diferencias (Shapiro-Wilk) ===\n")
+print(shapiro_dif_p4)
+
+# Gráficos descriptivos
+ggplot(datos_p4_tidy, aes(x = algoritmo, y = mejor, fill = algoritmo)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Comparación de mejor solución por algoritmo (P4)",
+    x = "Algoritmo", y = "% del óptimo"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplot(datos_p4_wide, aes(y = diferencia)) +
+  geom_boxplot(fill = "orange", alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  labs(
+    title = "Distribución de diferencias pareadas (A - B) (P4)",
+    y = "Diferencia [% del óptimo]"
+  ) +
+  theme_minimal()
+
+ggplot(datos_p4_wide, aes(x = diferencia)) +
+  geom_histogram(bins = 8, fill = "steelblue", color = "white", alpha = 0.8) +
+  labs(
+    title = "Histograma de las diferencias (A - B) (P4)",
+    x = "Diferencia [% del óptimo]", y = "Frecuencia"
+  ) +
+  theme_minimal()
+```
+
+### Conclusión sobre las condiciones
+
+La prueba de normalidad de Shapiro-Wilk aplicada a las diferencias pareadas ($d = \text{mejor.A} - \text{mejor.B}$) entrega un estadístico $W = 0.7937$ con un valor $p = 0.000164 < 0.001$. Dado que $p$ es sustancialmente menor a $\alpha = 0.05$ y el tamaño muestral es de 25 pares ($n < 30$), el supuesto de normalidad de las diferencias se rechaza categóricamente. En consecuencia, la prueba $t$ pareada no resulta aplicable y **no se aplica la prueba paramétrica**.
+
+### Prueba basada en rangos alternativa
+
+Al tratarse de dos muestras dependientes que no satisfacen el supuesto de normalidad de las diferencias, la alternativa no paramétrica basada en rangos adecuada es la **Prueba de rangos con signo de Wilcoxon** para muestras pareadas.
+
+### Hipótesis de la prueba de rangos
+
+* **$H_0$:** La distribución de las diferencias entre las mejores soluciones encontradas por las versiones A y B al resolver las mismas instancias es simétrica y está centrada en cero (no hay diferencia sistemática en el rendimiento entre ambos algoritmos).
+* **$H_a$:** La distribución de las diferencias entre las mejores soluciones de las versiones A y B no está centrada en cero (una de las dos versiones tiende a obtener mejores soluciones que la otra).
+
+
+---
+
+#### Pregunta 5
+Considerando las instancias con 80 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 869, saquen 16 instancias para la versión A, 13 instancias para la versión B y 15 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 16 y media 1.766.128; B, n = 13 y media 2.309.595; C, n = 15 y media 1.260.024 [ms].
+
+### Qué prueba paramétrica correspondería
+
+ANOVA de 1 vía para muestras independientes, ya que se contrastan las medias de una variable cuantitativa continua (tiempo de ejecución) entre $k = 3$ grupos no relacionados (versiones A, B y C del algoritmo).
+
+### Condiciones de la prueba paramétrica
+
+* **Independencia:** Las muestras provienen de instancias distintas seleccionadas al azar sin reemplazo, garantizando independencia intra e intergrupal.
+* **Escala:** La variable dependiente (tiempo de ejecución) es continua.
+* **Normalidad:** La variable dependiente debe seguir una distribución normal dentro de cada una de las 3 poblaciones.
+* **Homocedasticidad:** Las 3 poblaciones deben presentar varianzas homogéneas.
+
+##### Comprobación de condiciones y exploración gráfica
+```{r p5_comprobacion}
+# Filtrar instancias con 80 o más nodos
+datos_p5_filtrados <- datos %>% filter(n.nodos >= 80)
+
+# Muestreo con semilla 869 (44 instancias distintas en total)
+set.seed(869)
+instancias_p5 <- sample(datos_p5_filtrados$instancia, 16 + 13 + 15, replace = FALSE)
+
+inst_A5 <- instancias_p5[1:16]
+inst_B5 <- instancias_p5[17:29]
+inst_C5 <- instancias_p5[30:44]
+
+# Construir muestras independientes para cada versión del algoritmo
+muestra_A5 <- datos_p5_filtrados %>%
+  filter(instancia %in% inst_A5) %>%
+  select(instancia, tiempo = tiempo.A) %>%
+  mutate(algoritmo = "A")
+
+muestra_B5 <- datos_p5_filtrados %>%
+  filter(instancia %in% inst_B5) %>%
+  select(instancia, tiempo = tiempo.B) %>%
+  mutate(algoritmo = "B")
+
+muestra_C5 <- datos_p5_filtrados %>%
+  filter(instancia %in% inst_C5) %>%
+  select(instancia, tiempo = tiempo.C) %>%
+  mutate(algoritmo = "C")
+
+# Unir muestras en formato tidy
+datos_p5 <- bind_rows(muestra_A5, muestra_B5, muestra_C5) %>%
+  mutate(algoritmo = as.factor(algoritmo))
+
+# Verificación según valores de control del enunciado
+datos_p5 %>%
+  group_by(algoritmo) %>%
+  summarise(
+    n = n(),
+    media = round(mean(tiempo), 1)
+  )
+
+# Prueba de normalidad con Shapiro-Wilk por algoritmo
+shapiro_A5 <- shapiro.test(datos_p5$tiempo[datos_p5$algoritmo == "A"])
+shapiro_B5 <- shapiro.test(datos_p5$tiempo[datos_p5$algoritmo == "B"])
+shapiro_C5 <- shapiro.test(datos_p5$tiempo[datos_p5$algoritmo == "C"])
+
+# Prueba de homocedasticidad con Levene
+pru_levene_p5 <- LeveneTest(tiempo ~ algoritmo, data = datos_p5, center = median)
+
+cat("=== Prueba de normalidad (Shapiro-Wilk) ===\n")
+print(shapiro_A5)
+print(shapiro_B5)
+print(shapiro_C5)
+
+cat("\n=== Prueba de homocedasticidad (Levene) ===\n")
+print(pru_levene_p5)
+
+# Gráficos para visualizar distribuciones
+ggplot(datos_p5, aes(x = algoritmo, y = tiempo, fill = algoritmo)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Distribución del tiempo de ejecución por algoritmo (P5)",
+    x = "Algoritmo", y = "Tiempo de ejecución [ms]"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplot(datos_p5, aes(x = tiempo, fill = algoritmo)) +
+  geom_histogram(bins = 10, color = "white", alpha = 0.8) +
+  facet_wrap(~algoritmo, scales = "free_y") +
+  labs(
+    title = "Histograma del tiempo de ejecución por algoritmo (P5)",
+    x = "Tiempo de ejecución [ms]", y = "Frecuencia"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+### Conclusión sobre las condiciones
+
+La prueba de Shapiro-Wilk para el algoritmo A arroja $p = 0.0093 < 0.05$, lo que indica que la distribución de tiempos del algoritmo A no se ajusta a una distribución normal. Por su parte, los algoritmos B ($p = 0.2410$) y C ($p = 0.6673$) no muestran rechazo de normalidad. Sin embargo, al tener muestras pequeñas ($n_A = 16, n_B = 13, n_C = 15$) y fallar el supuesto en el grupo A, no se cumplen los requisitos globales de ANOVA (aunque la prueba de Levene no rechace homocedasticidad, $p = 0.1654$). Por lo tanto, **no se aplica la prueba paramétrica**.
+
+### Prueba basada en rangos alternativa
+
+Al tener $k = 3$ muestras independientes y presentarse una vulneración del supuesto de normalidad con muestras pequeñas, la alternativa adecuada basada en rangos es la **Prueba de Kruskal-Wallis**.
+
+### Hipótesis de la prueba de rangos
+
+* **$H_0$:** La distribución del tiempo de ejecución es la misma para las tres versiones del algoritmo (A, B y C).
+* **$H_a$:** Al menos una de las versiones del algoritmo tiende a presentar tiempos de ejecución sistemáticamente distintos (mayores o menores) que las demás.
+
+
+---
+
+#### Pregunta 6
+Considerando las instancias con 50 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A, B y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 351, saquen 19 instancias y usen sus resultados con las tres versiones. Si sacaron bien la muestra, deberían obtener: n = 19; A, media 97,941; B, media 95,912; C, media 97,415 [% del óptimo].
+
+### Qué prueba paramétrica correspondería
+
+ANOVA de 1 vía para medidas repetidas (o muestras correlacionadas / intragrupos), debido a que se contrasta una variable cuantitativa continua (calidad de la mejor solución encontrada como porcentaje del óptimo) entre $k = 3$ versiones del algoritmo (A, B y C) evaluadas exactamente sobre las **mismas 19 instancias**.
+
+### Condiciones de la prueba paramétrica
+
+* **Escala:** La variable dependiente es numérica continua.
+* **Aleatoriedad:** La muestra de 19 instancias fue seleccionada aleatoriamente sin reemplazo.
+* **Normalidad:** La variable dependiente debe seguir una distribución normal en cada nivel de medición y/o las diferencias entre pares de algoritmos deben distribuirse normalmente.
+* **Esfericidad:** Las varianzas de las diferencias entre todos los pares posibles de tratamientos (A-B, A-C, B-C) deben ser iguales (supuesto de esfericidad de Mauchly).
+
+##### Comprobación de condiciones y exploración gráfica
+```{r p6_comprobacion}
+# Filtrar instancias con 50 o más nodos
+datos_p6_filtrados <- datos %>% filter(n.nodos >= 50)
+
+# Muestreo con semilla 351 (19 instancias evaluadas con las tres versiones)
+set.seed(351)
+instancias_p6 <- sample(datos_p6_filtrados$instancia, 19, replace = FALSE)
+
+# Filtrar en formato ancho
+datos_p6_wide <- datos_p6_filtrados %>%
+  filter(instancia %in% instancias_p6)
+
+# Construir formato tidy para análisis y gráficos
+muestra_A6 <- datos_p6_wide %>%
+  select(instancia, mejor = mejor.A) %>%
+  mutate(algoritmo = "A")
+
+muestra_B6 <- datos_p6_wide %>%
+  select(instancia, mejor = mejor.B) %>%
+  mutate(algoritmo = "B")
+
+muestra_C6 <- datos_p6_wide %>%
+  select(instancia, mejor = mejor.C) %>%
+  mutate(algoritmo = "C")
+
+datos_p6 <- bind_rows(muestra_A6, muestra_B6, muestra_C6) %>%
+  mutate(algoritmo = as.factor(algoritmo))
+
+# Verificación según valores de control del enunciado
+datos_p6 %>%
+  group_by(algoritmo) %>%
+  summarise(
+    n = n(),
+    media = round(mean(mejor), 3)
+  )
+
+# Prueba de normalidad de Shapiro-Wilk por cada versión
+shapiro_A6 <- shapiro.test(datos_p6_wide$mejor.A)
+shapiro_B6 <- shapiro.test(datos_p6_wide$mejor.B)
+shapiro_C6 <- shapiro.test(datos_p6_wide$mejor.C)
+
+# Prueba de normalidad sobre las diferencias pareadas
+shapiro_dif_AB <- shapiro.test(datos_p6_wide$mejor.A - datos_p6_wide$mejor.B)
+shapiro_dif_AC <- shapiro.test(datos_p6_wide$mejor.A - datos_p6_wide$mejor.C)
+shapiro_dif_BC <- shapiro.test(datos_p6_wide$mejor.B - datos_p6_wide$mejor.C)
+
+cat("=== Normalidad por versión (Shapiro-Wilk) ===\n")
+cat("Algoritmo A - p-valor:", shapiro_A6$p.value, "\n")
+cat("Algoritmo B - p-valor:", shapiro_B6$p.value, "\n")
+cat("Algoritmo C - p-valor:", shapiro_C6$p.value, "\n")
+
+cat("\n=== Normalidad de diferencias de a pares (Shapiro-Wilk) ===\n")
+cat("Diferencia A - B - p-valor:", shapiro_dif_AB$p.value, "\n")
+cat("Diferencia A - C - p-valor:", shapiro_dif_AC$p.value, "\n")
+cat("Diferencia B - C - p-valor:", shapiro_dif_BC$p.value, "\n")
+
+# Gráficos descriptivos
+ggplot(datos_p6, aes(x = algoritmo, y = mejor, fill = algoritmo)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Distribución de mejor solución por algoritmo (P6)",
+    x = "Algoritmo", y = "% del óptimo"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplot(datos_p6, aes(x = mejor, fill = algoritmo)) +
+  geom_histogram(bins = 10, color = "white", alpha = 0.8) +
+  facet_wrap(~algoritmo, scales = "free_y") +
+  labs(
+    title = "Histograma de mejor solución por algoritmo (P6)",
+    x = "% del óptimo", y = "Frecuencia"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Gráfico de perfiles por instancia
+ggplot(datos_p6, aes(x = algoritmo, y = mejor, group = factor(instancia))) +
+  geom_line(alpha = 0.5, color = "gray40") +
+  geom_point(aes(color = algoritmo), size = 2) +
+  labs(
+    title = "Perfiles de desempeño por instancia (P6)",
+    x = "Algoritmo", y = "% del óptimo"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+### Conclusión sobre las condiciones
+
+La prueba de normalidad de Shapiro-Wilk revela que ninguna de las tres versiones presenta normalidad ($p_A = 0.00053$, $p_B = 0.00330$, $p_C = 0.00361$, todos muy inferiores a $\alpha = 0.05$). Asimismo, las diferencias pareadas entre los algoritmos A y B ($p = 0.00106$) y entre B y C ($p = 0.00872$) también rechazan la normalidad. Al contar únicamente con $n = 19$ instancias y existir violaciones reiteradas de la normalidad, el ANOVA para medidas repetidas no es aplicable. Por ende, **no se aplica la prueba paramétrica**.
+
+### Prueba basada en rangos alternativa
+
+Dado que se comparan $k = 3$ grupos dependientes (medidas repetidas / bloques completos donde cada bloque es una instancia) y no se satisface el supuesto de normalidad, la prueba no paramétrica basada en rangos que corresponde emplear es la **Prueba de Friedman**.
+
+### Hipótesis de la prueba de rangos
+
+* **$H_0$:** No hay diferencias en la distribución de la calidad de la mejor solución (% del óptimo) entre las versiones A, B y C del algoritmo al resolver las mismas instancias (los rangos medios asignados a cada algoritmo son iguales).
+* **$H_a$:** Al menos una de las versiones del algoritmo tiende a encontrar soluciones de calidad sistemáticamente distinta (mejores o peores) a las otras versiones cuando resuelven las mismas instancias.
