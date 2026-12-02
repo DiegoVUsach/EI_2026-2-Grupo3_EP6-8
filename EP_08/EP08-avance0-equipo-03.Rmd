@@ -1,0 +1,22 @@
+---
+title: "EP08-avance0-equipo-03.Rmd"
+output: html_document
+date: "`r Sys.Date()`"
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(tidyr)
+library(RVAideMemoire)
+library(rcompanion)
+```
+
+```{r}
+
+```
+# preg 1
+Cual es la diferencia en la frecuencia en la que alumnos preseleccionado PACE obtienen puntajes mayores al promedio general, comparado el grupo dependencia municipal y el grupo subvencionado pagado?
+
+# preg 2
+Compare la media de la diferencia entre el nem y el promedio en las pruebas de lenguaje y m1, usando el grupo dependencia 
+
