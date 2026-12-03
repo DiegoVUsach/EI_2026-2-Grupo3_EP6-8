@@ -1,0 +1,169 @@
+---
+title: "EP08-avance1-equipo-03.Rmd"
+output: html_document
+date: "`r Sys.Date()`"
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(ggpubr)
+```
+
+```{r, lectura de datos}
+datos <- read.csv("EP08 Datos PAES 2026.csv", na.strings = c("", "NA"))
+```
+# preg 1 
+Cual es la diferencia en la frecuencia en la que alumnos preseleccionado PACE obtienen puntajes mayores al promedio general, comparado el grupo dependencia municipal y el grupo subvencionado pagado?
+
+```{r}
+set.seed(6767)
+# Promedio general de referencia (sobre todos los que rindieron ambas pruebas)
+datos_ref <- datos |>
+  filter(
+    !is.na(CLEC_REG_ACTUAL), CLEC_REG_ACTUAL > 0,
+    !is.na(MATE1_REG_ACTUAL), MATE1_REG_ACTUAL > 0
+  ) |>
+  mutate(prom_pruebas = (CLEC_REG_ACTUAL + MATE1_REG_ACTUAL) / 2)
+
+prom_general <- mean(datos_ref$prom_pruebas)
+
+# Filtro para Pregunta 1
+datos_p1 <- datos_ref |>
+  filter(
+    PACE == "PACE",
+    GRUPO_DEPENDENCIA %in% c(2, 3)
+  ) |>
+  mutate(
+    Dependencia = factor(GRUPO_DEPENDENCIA,
+      levels = c(2, 3),
+      labels = c("Particular subvencionado", "Municipal")
+    ),
+    Sobre_promedio = if_else(prom_pruebas > prom_general, 1, 0)
+  ) |>
+  select(ID, Dependencia, prom_pruebas, Sobre_promedio)
+
+
+muestra1 <- datos_p1 %>% slice_sample(n = sample(100:150, 1))
+
+# Estadística descriptiva por grupo
+summary(muestra1)
+
+# Gráfico exploratorio
+barras_p1 <- muestra1 |>
+  count(
+    Dependencia,
+    Resultado = factor(Sobre_promedio,
+      levels = c(1, 0),
+      labels = c("Sobre promedio", "Igual o bajo promedio")
+    )
+  ) |>
+  ggbarplot(
+    x = "Dependencia", y = "n", fill = "Resultado",
+    color = "steelblue4", palette = c("steelblue", "grey85"),
+    title = "Postulantes PACE según puntaje y dependencia",
+    xlab = "Dependencia del establecimiento",
+    ylab = "Cantidad de postulantes"
+  )
+
+print(barras_p1)
+```
+
+
+
+
+
+# preg 2 {preg al profe si es muy similar al del ej}
+Compare la media de la diferencia entre el nem y el promedio en las pruebas de lenguaje y m1, usando el grupo dependencia 
+
+
+```{r}
+set.seed(456)
+datos_p2 <- datos |>
+  filter(
+    !is.na(GRUPO_DEPENDENCIA),
+    !is.na(PTJE_NEM), PTJE_NEM > 0,
+    !is.na(CLEC_REG_ACTUAL), CLEC_REG_ACTUAL > 0,
+    !is.na(MATE1_REG_ACTUAL), MATE1_REG_ACTUAL > 0
+  ) |>
+  mutate(
+    Dependencia = factor(GRUPO_DEPENDENCIA,
+      levels = c(1, 2, 3, 4),
+      labels = c(
+        "Particular pagado",
+        "Particular subvencionado",
+        "Municipal",
+        "SLEP"
+      )
+    ),
+    Diferencia = PTJE_NEM - ((CLEC_REG_ACTUAL + MATE1_REG_ACTUAL) / 2)
+  ) |>
+  select(ID, Dependencia, PTJE_NEM, CLEC_REG_ACTUAL, MATE1_REG_ACTUAL, Diferencia)
+
+
+muestra_p2 <- datos_p2 %>% slice_sample(n = sample(200:300, 1))
+
+# Estadística descriptiva por grupo
+summary(muestra_p2)
+
+# Diagrama de cajas con puntos (exploración por grupo)
+g_caja_p2 <- ggboxplot(
+  muestra_p2,
+  x = "Dependencia",
+  y = "Diferencia",
+  add = "jitter",
+  color = "steelblue4",
+  fill = "steelblue",
+  alpha = 0.3,
+  outlier.shape = NA,
+  title = "Diferencia entre NEM y promedio PAES (CLEC y M1) según dependencia",
+  xlab = "Dependencia del establecimiento",
+  ylab = "Diferencia (NEM - Promedio PAES) [puntos]"
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +
+  theme(axis.text.x = element_text(angle = 15, hjust = 1))
+
+print(g_caja_p2)
+```
+
+
+# preg 3
+
+```{r}
+datos_p3 <- datos |>
+  filter(
+    !is.na(CLEC_INV_ACTUAL), CLEC_INV_ACTUAL > 0,
+    !is.na(CLEC_REG_ACTUAL), CLEC_REG_ACTUAL > 0
+  ) |>
+  select(ID, CLEC_INV_ACTUAL, CLEC_REG_ACTUAL)
+
+# Muestra Equipo 03 (semilla 592, n = 70)
+set.seed(592)
+indices_p3 <- sample(1:nrow(datos_p3), 70)
+muestra_p3 <- datos_p3[indices_p3, ] |>
+  mutate(Diferencia = CLEC_REG_ACTUAL - CLEC_INV_ACTUAL)
+
+# Verificación obligatoria (debe dar 668.614 y 674.771)
+mean(muestra_p3$CLEC_INV_ACTUAL)
+mean(muestra_p3$CLEC_REG_ACTUAL)
+
+# Estadistica descriptiva
+summary(muestra_p3)
+
+# Diagrama de cajas con puntos (exploración por grupo)
+g_caja_p3 <- ggboxplot(
+  muestra_p3,
+  y = "Diferencia",
+  add = "jitter",
+  color = "steelblue4",
+  fill = "steelblue",
+  alpha = 0.3,
+  outlier.shape = NA,
+  title = "Diferencia entre puntaje CLEC Regular y Invierno",
+  xlab = "Postulantes",
+  ylab = "Diferencia (CLEC_REG_ACTUAL - CLEC_INV_ACTUAL) [puntos]"
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +
+  theme(axis.text.x = element_text(angle = 15, hjust = 1))
+
+print(g_caja_p3)
+```
