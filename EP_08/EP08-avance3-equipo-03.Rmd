@@ -1,0 +1,385 @@
+---
+title: "EP08-avance3-equipo-03.Rmd"
+output: html_document
+date: "`r Sys.Date()`"
+---
+
+## Se realizaron estos cambios del avance 2 al 3 porque:
+
+- Aparte del avance 3, se termino de rellenar lo faltante para del avance 2
+- En P1 se precisó el contraste unilateral
+- En P2 se conservaron las primeras 299 filas del sorteo original de 300 para cumplir el límite del enunciado con la misma semilla. Se eliminó el bloque original incompleto de Shapiro-Wilk porque utilizaba una columna ausente y contenía llamadas sin datos.
+- En P2 se explicitaron las hipótesis sobre las medias poblacionales y se agregaron los diagnósticos de normalidad y homogeneidad de varianzas. Se incorporaron el contraste ómnibus de Welch y el post hoc con ajuste de Holm, calculados con las mismas remuestras bootstrap.
+- En P3 se especificaron las hipótesis para las medias truncadas y se identificó la $t$ pareada como prueba clásica de referencia. Se agregaron la revisión de normalidad de las diferencias y la prueba robusta de Yuen pareada.
+- Corrección hipótesis P3, estaban invertidas.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(ggpubr)
+```
+
+# Enunciados del EP08
+
+1. Propongan una pregunta de investigación original que compare la frecuencia con que se observa un evento o característica en dos grupos independientes. Fijando una semilla propia, seleccionen una muestra aleatoria de postulantes (100 < n < 150) y respondan la pregunta con una prueba de permutaciones. Reporten, además, un intervalo de confianza para la diferencia de proporciones obtenido con *bootstrapping*. Un ejemplo: la proporción de postulantes cuyo promedio de notas de enseñanza media (`PROMEDIO_NOTAS`) es de 6,6 o más, ¿es similar entre hombres y mujeres (`SEXO`)? Con la semilla 42 y 130 observaciones, 5 de 60 hombres y 8 de 70 mujeres tienen 6,6 o más, lo que no cumple con las condiciones para aplicar una prueba paramétrica. Pista: las condiciones de la prueba clásica suelen fallar cuando el evento es poco frecuente en alguno de los grupos.
+2. Propongan una pregunta de investigación original que compare las medias de más de dos grupos independientes. Fijando una semilla distinta a la anterior, seleccionen una muestra aleatoria de postulantes (200 < n < 300) y respondan la pregunta con *bootstrapping*. Solo como ejercicio académico, apliquen un análisis *post hoc* con *bootstrapping* aunque la prueba ómnibus no lo requiera. Consideren que el análisis *post hoc* debe hacerse con las mismas remuestras usadas en la prueba ómnibus. Un ejemplo: la diferencia media entre el puntaje ranking y el NEM (`PTJE_RANKING` − `PTJE_NEM`), ¿es similar según la dependencia del establecimiento (`GRUPO_DEPENDENCIA`)? Luego de limpiar los datos, con la semilla 1234 y 250 observaciones, la diferencia no sigue una distribución normal en ninguno de los cuatro grupos (Shapiro-Wilk, p < 0,001), lo que no cumple con las condiciones para aplicar una prueba paramétrica.
+3. Considerando a las y los postulantes que rindieron la prueba de Competencia Lectora en la aplicación de invierno y en la regular, ¿hay diferencias entre los puntajes que obtuvieron en una y otra? Respondan con un método robusto. Para sacar la muestra, dejen en el orden del archivo las filas de quienes rindieron las dos, fijen la semilla de su equipo (en la tabla) y sorteen 70 de ellas con `sample()` sobre las posiciones de las filas. Si sacaron bien la muestra, deberían obtener n = 70 y las medias de su equipo que se muestran en la siguiente tabla.
+
+   | Equipo | Semilla | Media invierno [puntos] | Media regular [puntos] |
+   | ------ | ------- | ----------------------- | ---------------------- |
+   | 01     | 263     | 686,700                 | 681,571                |
+   | 02     | 272     | 711,743                 | 714,543                |
+   | 03     | 592     | 668,614                 | 674,771                |
+   | 04     | 962     | 680,686                 | 680,186                |
+   | 05     | 719     | 693,400                 | 695,343                |
+   | 06     | 440     | 697,529                 | 708,514                |
+   | 07     | 454     | 684,571                 | 691,200                |
+   | 08     | 626     | 674,886                 | 673,143                |
+   | 09     | 655     | 675,443                 | 667,171                |
+   | 10     | 699     | 679,514                 | 688,329                |
+
+Los ejemplos de las preguntas 1 y 2 no pueden ser usados por ningún equipo.
+
+```{r, lectura de datos}
+datos <- read.csv("EP08 Datos PAES 2026.csv", na.strings = c("", "NA"))
+```
+
+Fuente de los datos: Datos abiertos DEMRE, Proceso de Admisión 2026.
+
+```{r, constantes}
+alfa <- 0.05
+B <- 9999
+```
+
+# Pregunta 1
+Pregunta inicial: 
+Cual es la diferencia en la frecuencia en la que alumnos preseleccionado PACE obtienen puntajes mayores al promedio general, comparado el grupo dependencia municipal y el grupo subvencionado pagado?
+Durante el avance 2 nos dimos cuenta que la palabra "diferencia" daba a entender que queriamos la resta entre los valores a comparar, cuando nuestra intencion con la pregunta era hacer la comparacion, por lo que decidimos reredactar la pregunta:
+Se quiere comparar la proporcion de alumnos preseleccionados PACE con puntajes mayores al promedio general, comparando el grupo dependencia municipal y el grupo subvencionado pagado.
+```{r}
+set.seed(6767)
+# Promedio general de referencia (sobre todos los que rindieron ambas pruebas)
+datos_ref <- datos |>
+  filter(
+    !is.na(CLEC_REG_ACTUAL), CLEC_REG_ACTUAL > 0,
+    !is.na(MATE1_REG_ACTUAL), MATE1_REG_ACTUAL > 0
+  ) |>
+  mutate(prom_pruebas = (CLEC_REG_ACTUAL + MATE1_REG_ACTUAL) / 2)
+
+prom_general <- mean(datos_ref$prom_pruebas)
+
+# Filtro para Pregunta 1
+datos_p1 <- datos_ref |>
+  filter(
+    PACE == "PACE",
+    GRUPO_DEPENDENCIA %in% c(2, 3)
+  ) |>
+  mutate(
+    Dependencia = factor(GRUPO_DEPENDENCIA,
+      levels = c(2, 3),
+      labels = c("Particular subvencionado", "Municipal")
+    ),
+    Sobre_promedio = if_else(prom_pruebas > prom_general, 1, 0)
+  ) |>
+  select(ID, Dependencia, prom_pruebas, Sobre_promedio)
+
+
+muestra1 <- datos_p1 %>% slice_sample(n = sample(100:150, 1))
+
+# Estadística descriptiva por grupo
+summary(muestra1)
+
+# Gráfico exploratorio
+barras_p1 <- muestra1 |>
+  count(
+    Dependencia,
+    Resultado = factor(Sobre_promedio,
+      levels = c(1, 0),
+      labels = c("Sobre promedio", "Igual o bajo promedio")
+    )
+  ) |>
+  ggbarplot(
+    x = "Dependencia", y = "n", fill = "Resultado",
+    color = "steelblue4", palette = c("steelblue", "grey85"),
+    title = "Postulantes PACE según puntaje y dependencia",
+    xlab = "Dependencia del establecimiento",
+    ylab = "Cantidad de postulantes"
+  )
+
+print(barras_p1)
+```
+## Hipotesis:
+Las hipotesis planteadas son:
+H_0: La proporcion de alumnos PACE con puntaje mayor al promedio en el grupo municipal es mayor o igual al grupo subvencionado pagado
+H_a: La proporcion de alumnos PACE con puntaje mayor al promedio en el grupo municipal es menor al grupo subvencionado pagado
+
+Sean $p_M$ y $p_S$ las proporciones de postulantes PACE que superan el promedio de referencia en los grupos Municipal y Particular subvencionado, según las etiquetas del script. El contraste es $H_0:p_M-p_S\geq 0$ frente a $H_a:p_M-p_S<0$. La permutación usa la igualdad de proporciones como referencia.
+
+
+## Revision de condiciones:
+La prueba a revisar es la prueba de proporciones
+Condiciones:
+  -Independencia: Los grupos son independientes, puesto que son de categorias diferentes.
+  -Condicion de exito-fracaso: Para esta prueba, es necesario que hayan al menos 10 exitos y 10 fracasos, en el grupo subvencionado pagado hay solamente 6 datos, por lo que obviamente esta condicion no se cumple
+
+La tabla permite revisar si hay al menos 10 éxitos y 10 fracasos por grupo para la prueba clásica de dos proporciones. Se asume independencia entre postulantes por el diseño muestral.
+
+```{r}
+tabla_p1 <- with(muestra1, table(Dependencia, factor(Sobre_promedio, levels = 0:1)))
+colnames(tabla_p1) <- c("Igual o bajo promedio", "Sobre promedio")
+tabla_p1
+```
+
+## Analisis pedido:
+
+La diferencia se calcula como la proporción municipal menos la particular subvencionada. Para la prueba se permutan los resultados entre grupos. Para el IC percentil del 95 % se remuestrea con reposición dentro de cada grupo, con el promedio de referencia fijo.
+
+```{r remuestreo-p1}
+set.seed(6767)
+
+municipal <- muestra1$Dependencia == "Municipal"
+sobre_municipal <- muestra1$Sobre_promedio[municipal]
+sobre_subvencionado <- muestra1$Sobre_promedio[!municipal]
+dif_obs_p1 <- mean(sobre_municipal) - mean(sobre_subvencionado)
+
+dif_perm_p1 <- replicate(B, {
+  permutados <- sample(muestra1$Sobre_promedio)
+  mean(permutados[municipal]) - mean(permutados[!municipal])
+})
+
+dif_boot_p1 <- replicate(B, {
+  mean(sample(sobre_municipal, replace = TRUE)) -
+    mean(sample(sobre_subvencionado, replace = TRUE))
+})
+
+c(
+  p_municipal = mean(sobre_municipal),
+  p_subvencionado = mean(sobre_subvencionado),
+  diferencia = dif_obs_p1,
+  p_permutacion = (1 + sum(dif_perm_p1 <= dif_obs_p1)) / (B + 1)
+)
+quantile(dif_boot_p1, c(alfa / 2, 1 - alfa / 2))
+```
+
+
+
+
+## Conclusión:
+
+En la muestra de postulantes PACE, 58 de 131 del grupo municipal (44,3 %) y 1 de 6 del grupo particular subvencionado (16,7 %) superaron el promedio de referencia de Competencia Lectora y M1. La diferencia observada, municipal menos particular subvencionado, fue de 27,6 puntos porcentuales.
+
+Con un nivel de significación de 0,05, la prueba unilateral de permutaciones ($p = 0{,}9698$) no aporta evidencia de que la proporción municipal sea menor que la particular subvencionada. El intervalo bootstrap del 95 % para la diferencia va de −7,3 a 50,4 puntos porcentuales e incluye el cero. La estimación es poco precisa, con solo seis postulantes en el grupo particular subvencionado.
+
+# Pregunta 2 
+Compare la media de la diferencia entre el nem y el promedio en las pruebas de lenguaje y m1, usando el grupo dependencia 
+
+
+```{r}
+set.seed(456)
+datos_p2 <- datos |>
+  filter(
+    !is.na(GRUPO_DEPENDENCIA),
+    !is.na(PTJE_NEM), PTJE_NEM > 0,
+    !is.na(CLEC_REG_ACTUAL), CLEC_REG_ACTUAL > 0,
+    !is.na(MATE1_REG_ACTUAL), MATE1_REG_ACTUAL > 0
+  ) |>
+  mutate(
+    Dependencia = factor(GRUPO_DEPENDENCIA,
+      levels = c(1, 2, 3, 4),
+      labels = c(
+        "Particular pagado",
+        "Particular subvencionado",
+        "Municipal",
+        "SLEP"
+      )
+    ),
+    Diferencia = PTJE_NEM - ((CLEC_REG_ACTUAL + MATE1_REG_ACTUAL) / 2)
+  ) |>
+  select(ID, Dependencia, PTJE_NEM, CLEC_REG_ACTUAL, MATE1_REG_ACTUAL, Diferencia)
+
+
+muestra_p2 <- datos_p2 %>% slice_sample(n = sample(200:300, 1))
+# El sorteo da 300 filas. Las primeras 299 cumplen 200 < n < 300.
+muestra_p2 <- head(muestra_p2, 299)
+
+# Estadística descriptiva por grupo
+summary(muestra_p2)
+
+# Diagrama de cajas con puntos (exploración por grupo)
+g_caja_p2 <- ggboxplot(
+  muestra_p2,
+  x = "Dependencia",
+  y = "Diferencia",
+  add = "jitter",
+  color = "steelblue4",
+  fill = "steelblue",
+  alpha = 0.3,
+  outlier.shape = NA,
+  title = "Diferencia entre NEM y promedio PAES (CLEC y M1) según dependencia",
+  xlab = "Dependencia del establecimiento",
+  ylab = "Diferencia (NEM - Promedio PAES) [puntos]"
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +
+  theme(axis.text.x = element_text(angle = 15, hjust = 1))
+
+print(g_caja_p2)
+```
+## Hipotesis:
+H_0: No existe una diferencia significativa entre las medias (...) de los grupos dependencia
+H_a: Existe una diferencia significativa entre las medias (...) de los grupos dependencia
+
+Sea $\mu_g$ la media poblacional de la diferencia entre el puntaje NEM y el promedio de Competencia Lectora y M1 regulares en la dependencia $g$. En el contraste global, $H_0:\mu_1=\mu_2=\mu_3=\mu_4$ y $H_a:$ al menos dos medias difieren. Por pares, $H_0:\mu_g-\mu_h=0$ frente a $H_a:\mu_g-\mu_h\ne 0$.
+
+
+## Revision de condiciones:
+Debido a que se estan comparando medias, la prueba clase a hacer es: Anova
+Condiciones:
+ -Independencia: Los grupos son independientes puesto que cada grupo son de establecimientos separados
+ -Normalidad
+ -Homocedasticidad:
+
+Para el ANOVA de una vía, se asume independencia entre postulantes por el diseño muestral. Se revisa la normalidad de la diferencia de puntajes en cada grupo con Shapiro-Wilk y gráficos Q-Q. La prueba de Levene centrada en la mediana (Brown-Forsythe) revisa la homogeneidad de varianzas.
+
+```{r condiciones-p2}
+grupos_p2 <- split(muestra_p2$Diferencia, muestra_p2$Dependencia)
+lapply(grupos_p2, shapiro.test)
+
+ggqqplot(muestra_p2,
+  x = "Diferencia", facet.by = "Dependencia",
+  title = "Normalidad de la diferencia NEM - promedio PAES por dependencia",
+  xlab = "Cuantiles teóricos", ylab = "Diferencias observadas [puntos]"
+)
+
+car::leveneTest(Diferencia ~ Dependencia, data = muestra_p2, center = median)
+```
+
+
+## Analisis pedido:
+
+Se centra cada grupo en cero para simular la igualdad de medias bajo $H_0$ y mantener la dispersión de cada grupo. De cada remuestra se calcula el $F$ de Welch y las diferencias de medias para los seis pares. Los valores $p$ de las comparaciones por pares se ajustan con Holm.
+
+```{r remuestreo-p2, cache = TRUE, cache.extra = list(muestra_p2, B)}
+set.seed(456)
+
+f_obs_p2 <- oneway.test(Diferencia ~ Dependencia, data = muestra_p2)$statistic
+medias_p2 <- sapply(grupos_p2, mean)
+pares_p2 <- combn(names(grupos_p2), 2)
+dif_obs_p2 <- medias_p2[pares_p2[1, ]] - medias_p2[pares_p2[2, ]]
+
+centrados_p2 <- lapply(grupos_p2, function(x) x - mean(x))
+dependencias_p2 <- rep(names(grupos_p2), lengths(grupos_p2))
+
+estadisticos_p2 <- replicate(B, {
+  remuestra <- lapply(centrados_p2, sample, replace = TRUE)
+  f_welch <- oneway.test(unlist(remuestra) ~ dependencias_p2)$statistic
+  medias <- sapply(remuestra, mean)
+  c(f_welch, medias[pares_p2[1, ]] - medias[pares_p2[2, ]])
+})
+
+data.frame(
+  F_Welch = f_obs_p2,
+  p_bootstrap = (1 + sum(estadisticos_p2[1, ] >= f_obs_p2)) / (B + 1)
+)
+
+# Cada fila de la matriz corresponde al mismo par en todas las remuestras.
+extremas_p2 <- sweep(abs(estadisticos_p2[-1, ]), 1, abs(dif_obs_p2), ">=")
+p_pares_p2 <- (1 + rowSums(extremas_p2)) / (B + 1)
+data.frame(
+  grupo_1 = pares_p2[1, ],
+  grupo_2 = pares_p2[2, ],
+  diferencia = dif_obs_p2,
+  p_bootstrap = p_pares_p2,
+  p_Holm = p.adjust(p_pares_p2, method = "holm")
+)
+```
+
+
+
+## Conclusión:
+
+El contraste global de Welch con bootstrap ($F = 5{,}268$, $p = 0{,}0031$) aporta evidencia, al nivel de significación de 0,05, de que la diferencia media entre el puntaje NEM y el promedio de Competencia Lectora y M1 varía entre al menos dos grupos de dependencia.
+
+En el análisis por pares, con ajuste de Holm, el grupo particular pagado presentó una diferencia media menor que la de los grupos particular subvencionado (57,2 puntos menos, $p = 0{,}0495$), municipal (98,5 puntos menos, $p = 0{,}0012$) y SLEP (84,6 puntos menos, $p = 0{,}0495$). Para los otros tres pares, la evidencia fue insuficiente para establecer diferencias al nivel de 0,05.
+
+# Pregunta 3
+
+```{r}
+datos_p3 <- datos |>
+  filter(
+    !is.na(CLEC_INV_ACTUAL), CLEC_INV_ACTUAL > 0,
+    !is.na(CLEC_REG_ACTUAL), CLEC_REG_ACTUAL > 0
+  ) |>
+  select(ID, CLEC_INV_ACTUAL, CLEC_REG_ACTUAL)
+
+# Muestra Equipo 03 (semilla 592, n = 70)
+set.seed(592)
+indices_p3 <- sample(1:nrow(datos_p3), 70)
+muestra_p3 <- datos_p3[indices_p3, ] |>
+  mutate(Diferencia = CLEC_REG_ACTUAL - CLEC_INV_ACTUAL)
+
+# Verificación obligatoria (debe dar 668.614 y 674.771)
+mean(muestra_p3$CLEC_INV_ACTUAL)
+mean(muestra_p3$CLEC_REG_ACTUAL)
+
+# Estadistica descriptiva
+summary(muestra_p3)
+
+# Diagrama de cajas con puntos (exploración por grupo)
+g_caja_p3 <- ggboxplot(
+  muestra_p3,
+  y = "Diferencia",
+  add = "jitter",
+  color = "steelblue4",
+  fill = "steelblue",
+  alpha = 0.3,
+  outlier.shape = NA,
+  title = "Diferencia entre puntaje CLEC Regular y Invierno",
+  xlab = "Postulantes",
+  ylab = "Diferencia (CLEC_REG_ACTUAL - CLEC_INV_ACTUAL) [puntos]"
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +
+  theme(axis.text.x = element_text(angle = 15, hjust = 1))
+
+print(g_caja_p3)
+```
+
+## Hipotesis:
+H_a: Si existe diferencia en los puntajes de competencia lectora entre la prueba de invierno y la regular
+
+H_0: No existe diferencia en los puntajes de competencia lectora entre la prueba de invierno y la regular
+
+Para la prueba de Yuen pareada, sean $\mu_{t,R}$ y $\mu_{t,I}$ las medias truncadas al 20 % de los puntajes de Competencia Lectora regular e invierno. Se contrasta $H_0:\mu_{t,R}-\mu_{t,I}=0$ frente a $H_a:\mu_{t,R}-\mu_{t,I}\ne 0$.
+
+
+## Revision de condiciones:
+La prueba clasica a hacer es la de q de cochran: [malo, corregir]
+ -Variable dependiente dicotomocica:
+ 
+
+La prueba clásica correspondiente es la $t$ de Student pareada porque los dos puntajes son cuantitativos y corresponden al mismo postulante. Se asume independencia entre postulantes y se revisa la normalidad de las diferencias regular menos invierno.
+
+```{r condiciones-p3}
+ggqqplot(muestra_p3,
+  x = "Diferencia",
+  title = "Normalidad de la diferencia entre Competencia Lectora regular e invierno",
+  xlab = "Cuantiles teóricos", ylab = "Diferencias observadas [puntos]"
+)
+
+shapiro.test(muestra_p3$Diferencia)
+```
+
+## Analisis pedido:
+
+La prueba de Yuen pareada compara las medias truncadas al 20 % por extremo. La diferencia se expresa como regular menos invierno.
+
+```{r yuen-pareada-p3}
+WRS2::yuend(muestra_p3$CLEC_REG_ACTUAL, muestra_p3$CLEC_INV_ACTUAL, tr = 0.20)
+```
+
+## Conclusión:
+Con un nivel de significación $\alpha = 0{,}05$, no se rechaza H_0, no existe evidencia suficiente para afirmar que la media truncada al 20% del puntaje de Competencia Lectora en la aplicación regular difiera de la obtenida en la aplicación de invierno.
+
+```{r}
+R.version.string
+```
+"R version 4.6.1 (2026-06-24 ucrt)" para avance3
