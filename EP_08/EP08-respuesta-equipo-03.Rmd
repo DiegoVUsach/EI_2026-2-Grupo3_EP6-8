@@ -16,6 +16,8 @@ date: "`r Sys.Date()`"
     De igual manera, procedo a explicar por qué es mejor t de Student que Q de Cochran; esto se debe a que la pregunta busca comparar 2 medias de valores numéricos. La prueba para estos casos es t de Student pareada; en cambio, Q de Cochran se usa para revisar variables dicotómicas.
   - Se quitó el aviso de cambio en la pregunta 1 que se colocó durante el avance anterior, para así mantener el orden en la entrega final.
   - Se agregó explicación de por qué se usó bootstrap en la pregunta 2, aunque las pruebas no diesen evidencia de que no se cumplían sus condiciones.
+  - Cambio de redacción de $H_a$ en la pregunta 2.
+  - Se especifica qué prueba usar (y sus condiciones) en P1 y P2.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
@@ -122,11 +124,11 @@ H_a: La proporción de alumnos PACE con puntaje mayor al promedio es distinta en
 
 ## Revisión de condiciones:
 
-La prueba a revisar es la prueba de proporciones.
+La prueba a revisar es la prueba Z para dos proporciones independientes
 
 Condiciones:
 
-  - Independencia: Los grupos son independientes, puesto que son de categorías diferentes.
+  - Independencia: Los grupos son independientes, puesto que son de categorías diferentes y ademas las observaciones dentro de cada grupo son independientes entre sí al provenir de un muestreo aleatorio simple.
 
   - Condición de éxito-fracaso: Para esta prueba, es necesario que haya al menos 10 éxitos y 10 fracasos; en el grupo particular subvencionado hay solamente 6 datos, por lo que obviamente esta condición no se cumple.
 
@@ -246,17 +248,19 @@ $\mu_3$ = media de la diferencia en el grupo municipal.
 
 $\mu_4$ = media de la diferencia en el grupo SLEP.
 
+¿Difiere la media de la diferencia entre el puntaje NEM y el promedio de Competencia Lectora y M1 según la dependencia del establecimiento?
+
 H_0: No existe una diferencia significativa entre las medias de la diferencia entre el puntaje NEM y el promedio de Competencia Lectora y M1 regulares de los grupos dependencia: $\mu_1 = \mu_2 = \mu_3 = \mu_4$.
 
-H_a: Existe una diferencia significativa entre las medias de la diferencia entre el puntaje NEM y el promedio de Competencia Lectora y M1 regulares de los grupos dependencia.
+H_a: Al menos dos dependencias presentan distinta media en la diferencia entre el puntaje NEM y el promedio de Competencia Lectora y M1
 
 ## Revisión de condiciones:
 
-Debido a que se están comparando medias, la prueba clásica a hacer es: ANOVA.
+Debido a que se están comparando medias, la prueba clásica a hacer es: la prueba correspondiente es el ANOVA de una vía para muestras independientes.
 
 Condiciones:
 
- - Independencia: Los grupos son independientes puesto que cada grupo es de establecimientos separados.
+ - Independencia: Los grupos son independientes puesto que cada grupo es de establecimientos separados y las observaciones dentro de cada grupo son independientes al seleccionarse mediante muestreo aleatorio.
  
  - Normalidad: Se revisa la normalidad de la diferencia de puntajes en cada grupo con Shapiro-Wilk y gráficos Q-Q.
  
